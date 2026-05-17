@@ -86,6 +86,9 @@ def main() -> None:
     # 5. Relatório de análise (concordância entre fluxos)
     _log_agreement_rates(pipeline, logger)
 
+    # 6. Exemplo de uso da API de DataFrames
+    _log_dataframe_examples(pipeline, logger)
+
     elapsed = time.time() - start
     output_files = [f.output_file for f in flows]
     parquet_files = [f.replace(".txt", ".parquet") for f in output_files]
@@ -107,6 +110,30 @@ def _log_agreement_rates(pipeline: Pipeline, logger: logging.Logger) -> None:
                 "Concordância baseline vs %-15s: %.2f%%",
                 flow_name,
                 rate * 100,
+            )
+    except Exception:
+        pass
+
+
+def _log_dataframe_examples(pipeline: Pipeline, logger: logging.Logger) -> None:
+    try:
+        df_baseline = pipeline.to_dataframe("baseline")
+        logger.info(
+            "DataFrame baseline: %d artigos, colunas: %s",
+            len(df_baseline),
+            list(df_baseline.columns),
+        )
+
+        df_summary = pipeline.get_vocabulary_summary()
+        logger.info("Resumo de vocabulário: %d fluxos", len(df_summary))
+        for _, row in df_summary.iterrows():
+            logger.info(
+                "  %-15s | tokens: %7d | únicos: %6d | TTR: %.4f | compressão: %.2f%%",
+                row["flow_name"],
+                row["total_tokens"],
+                row["unique_tokens"],
+                row["type_token_ratio"],
+                row["compression_ratio"] * 100,
             )
     except Exception:
         pass

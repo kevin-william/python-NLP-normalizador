@@ -6,6 +6,7 @@ Orquestra os fluxos registrados:
   2. Executa cada fluxo sobre os artigos normalizados em sequência.
   3. Alimenta TokenAnalyzer, FlowComparator e Profiler com dados de cada fluxo.
   4. Exporta análises estatísticas e métricas de performance.
+  5. Expõe API de DataFrames para acesso programático.
 
 Para adicionar um novo fluxo, basta instanciar a nova classe e incluí-la
 na lista passada ao Pipeline — nenhuma alteração aqui é necessária.
@@ -16,8 +17,11 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import pandas as pd
+
 from src.analyzer import TokenAnalyzer
 from src.comparator import FlowComparator
+from src.dataframe_exporter import DataFrameExporter
 from src.flows.base_flow import AbstractFlow, NormalizedArticle
 from src.normalizer import Normalizer
 from src.parser import Article
@@ -40,6 +44,8 @@ class Pipeline:
         self._analyzer = TokenAnalyzer()
         self._comparator = FlowComparator()
         self._profiler = Profiler()
+        self._articles: List[Article] = []
+        self._flow_outputs: Dict[str, List[List[str]]] = {}
 
     # ------------------------------------------------------------------
     # Propriedades de acesso (usadas por main.py após execução)
@@ -58,6 +64,25 @@ class Pipeline:
         return self._profiler
 
     # ------------------------------------------------------------------
+    # API de DataFrames (acesso programático)
+    # ------------------------------------------------------------------
+
+    def get_exporter(self) -> DataFrameExporter:
+        return DataFrameExporter(self._articles, self._flow_outputs)
+
+    def to_dataframe(self, flow_name: str) -> pd.DataFrame:
+        return self.get_exporter().to_dataframe(flow_name)
+
+    def to_dataframe_all(self) -> Dict[str, pd.DataFrame]:
+        return self.get_exporter().to_dataframe_all()
+
+    def to_comparison_dataframe(self) -> pd.DataFrame:
+        return self.get_exporter().to_comparison_dataframe()
+
+    def get_vocabulary_summary(self) -> pd.DataFrame:
+        return self.get_exporter().get_vocabulary_summary()
+
+    # ------------------------------------------------------------------
     # Execução
     # ------------------------------------------------------------------
 
@@ -73,11 +98,14 @@ class Pipeline:
         logger.info("Pipeline iniciado — fluxos: %s", flow_names)
         total_start = time.time()
 
+        # --- Armazena referências para API de DataFrames ---
+        self._articles = articles
+        self._flow_outputs = {}
+
         # --- Pré-normalização (executada uma única vez) ---
         normalized = self._normalize_all(articles, normalizer)
 
         # --- Execução dos fluxos ---
-        flow_outputs: Dict[str, List[List[str]]] = {}
         for flow in self.flows:
             self._profiler.record_article(
                 phase=flow.name,
@@ -97,13 +125,13 @@ class Pipeline:
                 after_count=sum(len(pt) for pt in processed_tokens),
                 elapsed_ms=phase_elapsed,
             )
-            flow_outputs[flow.name] = processed_tokens
+            self._flow_outputs[flow.name] = processed_tokens
             self._analyzer.collect_flow_tokens(normalized, processed_tokens, flow.name)
 
         # --- Comparação entre fluxos ---
-        if flow_outputs:
+        if self._flow_outputs:
             article_titles = [na[0].title for na in normalized]
-            self._comparator.build(flow_outputs, article_titles=article_titles)
+            self._comparator.build(self._flow_outputs, article_titles=article_titles)
 
         # --- Exportação ---
         self._export_analysis()

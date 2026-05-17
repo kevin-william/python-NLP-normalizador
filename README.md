@@ -131,6 +131,93 @@ print(perf)
 
 ---
 
+## API de DataFrames
+
+O pipeline expõe uma API para acesso programático aos dados processados como objetos `pandas.DataFrame`, sem precisar ler arquivos do disco.
+
+### Uso Básico
+
+```python
+from src.parser import ArticleParser
+from src.normalizer import Normalizer
+from src.pipeline import Pipeline
+from src.flows.flow_baseline import BaselineFlow
+from src.flows.flow_stemming import StemmingFlow
+from src.flows.flow_lemmatization import LemmatizationFlow
+from src.flows.flow_lemma_stem import LemmaStemFlow
+
+# Configuração do pipeline
+parser = ArticleParser("artigos_wikipedia.txt")
+articles = parser.parse()
+normalizer = Normalizer()
+flows = [BaselineFlow(), StemmingFlow(), LemmatizationFlow(), LemmaStemFlow()]
+
+# Execução
+pipeline = Pipeline(flows)
+pipeline.run(articles, normalizer)
+
+# Acesso aos DataFrames pós-execução
+df_baseline = pipeline.to_dataframe("baseline")
+df_stemming = pipeline.to_dataframe("stemming")
+print(df_baseline.head())
+
+# Todos os fluxos de uma vez
+all_dfs = pipeline.to_dataframe_all()
+print(f"Fluxos disponíveis: {list(all_dfs.keys())}")
+
+# Comparação token a token entre fluxos
+df_comparison = pipeline.to_comparison_dataframe()
+
+# Resumo de vocabulário
+df_vocab = pipeline.get_vocabulary_summary()
+print(df_vocab)
+```
+
+### Métodos Disponíveis
+
+| Método | Retorno | Descrição |
+|--------|---------|-----------|
+| `pipeline.to_dataframe(flow_name)` | `pd.DataFrame` | DataFrame de um fluxo específico |
+| `pipeline.to_dataframe_all()` | `Dict[str, pd.DataFrame]` | DataFrames de todos os fluxos |
+| `pipeline.to_comparison_dataframe()` | `pd.DataFrame` | Comparação token a token entre fluxos |
+| `pipeline.get_vocabulary_summary()` | `pd.DataFrame` | Resumo de vocabulário por fluxo |
+| `pipeline.get_exporter()` | `DataFrameExporter` | Objeto exporter para acesso avançado |
+
+### Estrutura dos DataFrames
+
+**DataFrame de fluxo** (`to_dataframe`):
+
+| Coluna | Tipo | Descrição |
+|--------|------|-----------|
+| `article_id` | int | ID do artigo (1-based) |
+| `title` | str | Título do artigo |
+| `url` | str | URL original |
+| `tokens` | list[str] | Lista de tokens processados |
+| `token_count` | int | Número de tokens |
+
+**DataFrame de comparação** (`to_comparison_dataframe`):
+
+| Coluna | Tipo | Descrição |
+|--------|------|-----------|
+| `article_id` | int | ID do artigo |
+| `original_position` | int | Posição do token no artigo original |
+| `baseline` | str | Token após baseline |
+| `stemming` | str | Token após stemming |
+| `lemmatization` | str | Token após lemmatization |
+| `lemma_stem` | str | Token após lemma+stem |
+
+**DataFrame de vocabulário** (`get_vocabulary_summary`):
+
+| Coluna | Tipo | Descrição |
+|--------|------|-----------|
+| `flow_name` | str | Nome do fluxo |
+| `total_tokens` | int | Total de tokens |
+| `unique_tokens` | int | Tokens únicos (vocabulário) |
+| `type_token_ratio` | float | unique / total |
+| `compression_ratio` | float | 1 - (unique / baseline_unique) |
+
+---
+
 ## Estrutura de Diretórios
 
 ```
@@ -139,6 +226,7 @@ python-NLP-normalizador/
 ├── main.py
 ├── plan.md
 ├── plano-refactor-com-pandas.md   # plano de integração com pandas
+├── plano-dataframe-export.md      # plano de exportação de DataFrames
 ├── requirements.txt
 ├── README.md
 ├── src/
@@ -148,6 +236,7 @@ python-NLP-normalizador/
 │   ├── pipeline.py             # orquestrador de fluxos + integração pandas
 │   ├── analyzer.py             # análise estatística de tokens (pandas)
 │   ├── comparator.py           # comparação lado a lado entre fluxos (pandas)
+│   ├── dataframe_exporter.py   # exportação programática de DataFrames
 │   ├── profiler.py             # profiling de performance (pandas)
 │   ├── writer.py               # escrita estruturada Parquet/CSV
 │   └── flows/
@@ -253,7 +342,7 @@ Nenhuma outra alteração é necessária. O novo fluxo terá automaticamente:
 pytest tests/ -v
 ```
 
-Os testes são unitários (107 testes) e não dependem do arquivo `artigos_wikipedia.txt` nem do modelo spaCy (spaCy é mockado). Os recursos NLTK são baixados automaticamente pelo `conftest.py` na primeira execução.
+Os testes são unitários (128 testes) e não dependem do arquivo `artigos_wikipedia.txt` nem do modelo spaCy (spaCy é mockado). Os recursos NLTK são baixados automaticamente pelo `conftest.py` na primeira execução.
 
 | Módulo de teste | Testes | Cobertura |
 |----------------|--------|-----------|
@@ -263,7 +352,9 @@ Os testes são unitários (107 testes) e não dependem do arquivo `artigos_wikip
 | `test_writer.py` | 12 | Escrita Parquet/CSV/TXT |
 | `test_analyzer.py` | 14 | Métricas de vocabulário e frequência |
 | `test_comparator.py` | 13 | Comparação entre fluxos |
+| `test_dataframe_exporter.py` | 21 | Exportação programática de DataFrames |
 | `test_profiler.py` | 12 | Métricas de performance |
+| **Total** | **128** | — |
 
 ---
 
