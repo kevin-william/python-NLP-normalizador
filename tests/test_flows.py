@@ -11,6 +11,7 @@ Estratégia:
 import os
 from unittest.mock import MagicMock, patch
 
+import pandas as pd
 import pytest
 
 from src.flows.base_flow import AbstractFlow
@@ -97,6 +98,35 @@ class TestBaselineFlow:
         assert "Cor" in line
         assert "|" in line
         assert "luz" in line
+
+    def test_run_returns_processed_tokens(self):
+        """run() retorna List[List[str]] com os tokens processados."""
+        flow = BaselineFlow()
+        tokens = ["processamento", "linguagem"]
+        result = flow.run(_normalized([_make_article()], tokens))
+        assert isinstance(result, list)
+        assert len(result) == 1
+        assert result[0] == tokens
+
+    def test_parquet_output_created(self, tmp_path):
+        """run() cria arquivo .parquet junto com .txt."""
+        flow = BaselineFlow()
+        flow.output_file = str(tmp_path / "baseline.txt")
+        parquet_path = str(tmp_path / "baseline.parquet")
+        flow.run(_normalized([_make_article()], ["token1", "token2"]))
+        assert os.path.exists(parquet_path)
+
+    def test_parquet_output_has_correct_data(self, tmp_path):
+        """Parquet tem colunas title, url, tokens com os dados corretos."""
+        flow = BaselineFlow()
+        flow.output_file = str(tmp_path / "baseline.txt")
+        parquet_path = str(tmp_path / "baseline.parquet")
+        tokens = ["luz", "espectro"]
+        flow.run(_normalized([_make_article("Cor")], tokens))
+        df = pd.read_parquet(parquet_path)
+        assert list(df.columns) == ["title", "url", "tokens"]
+        assert df["title"].iloc[0] == "Cor"
+        assert list(df["tokens"].iloc[0]) == tokens
 
 
 # ---------------------------------------------------------------------------

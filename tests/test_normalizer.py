@@ -65,3 +65,61 @@ class TestNormalizer:
         result = normalizer.normalize("processamento de linguagem")
         assert isinstance(result, list)
         assert all(isinstance(t, str) for t in result)
+
+
+class TestNormalizeBatch:
+
+    def test_normalize_batch_same_as_individual(self, normalizer):
+        texts = [
+            "Processamento de Linguagem Natural",
+            "Inteligência Artificial e Computação",
+            "",
+        ]
+        batch_result = normalizer.normalize_batch(texts)
+        individual_result = [normalizer.normalize(t) for t in texts]
+        assert batch_result == individual_result
+
+    def test_normalize_batch_empty_input(self, normalizer):
+        assert normalizer.normalize_batch([]) == []
+
+    def test_normalize_batch_single_text(self, normalizer):
+        result = normalizer.normalize_batch(["processamento de linguagem"])
+        assert isinstance(result, list)
+        assert len(result) == 1
+        assert isinstance(result[0], list)
+
+    def test_normalize_batch_stopwords_removed(self, normalizer):
+        result = normalizer.normalize_batch(["de e o a que computação linguagem"])
+        tokens = result[0]
+        for sw in ["de", "e", "o", "a", "que"]:
+            assert sw not in tokens
+
+    def test_normalize_batch_case_folding(self, normalizer):
+        result = normalizer.normalize_batch(["Processamento De Linguagem Natural"])
+        for t in result[0]:
+            assert t == t.lower()
+
+    def test_normalize_batch_punctuation_removed(self, normalizer):
+        result = normalizer.normalize_batch(["computação, inteligência! artificial."])
+        for t in result[0]:
+            assert all(c.isalnum() or c == "_" for c in t)
+
+    def test_normalize_batch_output_is_list_of_lists(self, normalizer):
+        result = normalizer.normalize_batch(["texto um", "texto dois"])
+        assert isinstance(result, list)
+        assert all(isinstance(tokens, list) for tokens in result)
+
+    def test_normalize_batch_length_matches_input(self, normalizer):
+        texts = ["a", "b", "c"]
+        result = normalizer.normalize_batch(texts)
+        assert len(result) == 3
+
+    def test_normalize_batch_with_numbers(self, normalizer):
+        result = normalizer.normalize_batch(["versão 3 do python"])
+        assert "3" in result[0]
+
+    def test_normalize_batch_large_input(self, normalizer):
+        texts = ["processamento de linguagem natural"] * 100
+        result = normalizer.normalize_batch(texts)
+        assert len(result) == 100
+        assert all(isinstance(tokens, list) for tokens in result)

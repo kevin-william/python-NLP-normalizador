@@ -7,7 +7,8 @@ Uso:
 Configuração:
     - Arquivo fonte: artigos_wikipedia.txt (raiz do projeto)
     - Logs:          logs/nlp_pipeline.log  (DEBUG) + console (INFO)
-    - Saídas:        output/flow_<nome>.txt  (um por fluxo)
+    - Saídas:        output/flow_<nome>.txt / .parquet  (um por fluxo)
+    - Análises:      output/analysis/ (CSVs de frequência, comparação, profiling)
 
 Para adicionar um novo fluxo:
     1. Crie a classe em src/flows/ herdando de AbstractFlow.
@@ -82,13 +83,33 @@ def main() -> None:
     pipeline = Pipeline(flows)
     pipeline.run(articles, normalizer)
 
+    # 5. Relatório de análise (concordância entre fluxos)
+    _log_agreement_rates(pipeline, logger)
+
     elapsed = time.time() - start
     output_files = [f.output_file for f in flows]
+    parquet_files = [f.replace(".txt", ".parquet") for f in output_files]
     logger.info("=" * 60)
     logger.info("NLP Normalizador — Concluído em %.2fs", elapsed)
-    logger.info("Arquivos gerados: %s", output_files)
+    logger.info("Arquivos de saída (.txt):    %s", output_files)
+    logger.info("Arquivos de saída (.parquet): %s", parquet_files)
+    logger.info("Análises em: output/analysis/")
     logger.info("Log completo em: %s", LOG_FILE)
     logger.info("=" * 60)
+
+
+def _log_agreement_rates(pipeline: Pipeline, logger: logging.Logger) -> None:
+    try:
+        comparator = pipeline.comparator
+        for flow_name in ["stemming", "lemmatization", "lemma_stem"]:
+            rate = comparator.agreement_rate("baseline", flow_name)
+            logger.info(
+                "Concordância baseline vs %-15s: %.2f%%",
+                flow_name,
+                rate * 100,
+            )
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":

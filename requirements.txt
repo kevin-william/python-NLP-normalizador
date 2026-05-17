@@ -1,5 +1,7 @@
 nltk>=3.8
 spacy>=3.7
 chardet>=5.0
+pandas>=2.2
+pyarrow>=15.0
 pytest>=7.4
 pytest-mock>=3.11

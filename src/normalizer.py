@@ -6,6 +6,10 @@ Etapas aplicadas (nesta ordem):
   2. Limpeza       — remove pontuação e caracteres especiais.
   3. Tokenização   — split por espaço.
   4. Stopwords     — remove stopwords do português (NLTK).
+
+Fornece dois modos:
+  - normalize()       — processa um único texto (compatível com API original).
+  - normalize_batch() — processa múltiplos textos via pandas.Series.str (vetorizado).
 """
 
 import logging
@@ -13,6 +17,7 @@ import re
 from typing import List
 
 import nltk
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -75,3 +80,40 @@ class Normalizer:
 
         logger.debug("Tokens antes: %d | após stopwords: %d", before, after)
         return tokens
+
+    def normalize_batch(self, texts: List[str]) -> List[List[str]]:
+        """
+        Normaliza múltiplos textos de uma vez usando operações vetorizadas pandas.
+
+        Args:
+            texts: Lista de textos brutos a normalizar.
+
+        Returns:
+            Lista de listas de tokens (mesmo formato de normalize() por texto).
+        """
+        if not texts:
+            return []
+
+        series = pd.Series(texts, dtype="string")
+
+        # 1. Case folding
+        series = series.str.lower()
+
+        # 2. Remove pontuação e caracteres especiais
+        #    Usa o mesmo padrão compilado do normalize() para consistência.
+        series = series.apply(lambda s: _CLEAN_PATTERN.sub(" ", s))
+        series = series.str.replace("_", " ", regex=False)
+        series = series.str.replace(r"\s+", " ", regex=True).str.strip()
+
+        # 3. Tokenização
+        all_tokens = series.str.split()
+
+        # 4. Remove stopwords
+        stopwords = self._stopwords
+        result = [
+            [t for t in tokens if t not in stopwords]
+            for tokens in all_tokens
+        ]
+
+        logger.debug("normalize_batch: %d textos processados.", len(texts))
+        return result

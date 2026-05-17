@@ -19,6 +19,8 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import List, Tuple, TYPE_CHECKING
 
+from src.writer import OutputWriter
+
 if TYPE_CHECKING:
     from src.parser import Article
 
@@ -51,29 +53,29 @@ class AbstractFlow(ABC):
             Tokens transformados pelo fluxo.
         """
 
-    def run(self, normalized_articles: List[NormalizedArticle]) -> None:
+    def run(self, normalized_articles: List[NormalizedArticle]) -> List[List[str]]:
         """
         Executa o fluxo completo: processa todos os artigos e grava o arquivo de saída.
 
         Args:
             normalized_articles: Lista de tuplas (Article, tokens_normalizados).
+
+        Returns:
+            Lista de listas de tokens processados (uma sublista por artigo).
         """
         total = len(normalized_articles)
         logger.info("[%s] Iniciando fluxo — %d artigos.", self.name, total)
         start = time.time()
 
-        Path(self.output_file).parent.mkdir(parents=True, exist_ok=True)
-
+        all_processed: List[List[str]] = []
         total_tokens = 0
-        lines: List[str] = []
         first_article_logged = False
 
         for i, (article, tokens) in enumerate(normalized_articles, 1):
             processed = self.process(tokens)
+            all_processed.append(processed)
             total_tokens += len(processed)
-            lines.append(f"{article.title} | {' '.join(processed)}")
 
-            # Log de exemplos apenas no primeiro artigo (nível DEBUG → arquivo)
             if not first_article_logged and tokens:
                 self._log_examples(tokens, processed)
                 first_article_logged = True
@@ -82,17 +84,25 @@ class AbstractFlow(ABC):
                 pct = i / total * 100
                 logger.info("[%s] Progresso: %d/%d (%.1f%%)", self.name, i, total, pct)
 
-        with open(self.output_file, "w", encoding="utf-8") as fh:
-            fh.write("\n".join(lines))
+        articles = [na[0] for na in normalized_articles]
+
+        # Escrita estruturada (Parquet) — formato principal
+        parquet_path = self.output_file.replace(".txt", ".parquet")
+        OutputWriter.write_parquet(articles, all_processed, parquet_path)
+
+        # Legado .txt — mantido para compatibilidade
+        OutputWriter.write_txt_legacy(articles, all_processed, self.output_file)
 
         elapsed = time.time() - start
         logger.info(
-            "[%s] Concluído — saída: '%s' | tokens totais: %d | tempo: %.2fs",
+            "[%s] Concluído — saída: '%s' (Parquet: '%s') | tokens totais: %d | tempo: %.2fs",
             self.name,
             self.output_file,
+            parquet_path,
             total_tokens,
             elapsed,
         )
+        return all_processed
 
     # ------------------------------------------------------------------
     # Auxiliares
