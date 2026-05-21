@@ -229,6 +229,7 @@ python-NLP-normalizador/
 ├── plano-dataframe-export.md      # plano de exportação de DataFrames
 ├── requirements.txt
 ├── README.md
+├── exemplo_integracao.py          # exemplo de integração com outra app Python
 ├── src/
 │   ├── __init__.py
 │   ├── parser.py               # leitura e parsing do arquivo fonte
